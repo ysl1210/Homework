@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.28.3)
+project(example LANGUAGES CXX)
+find_package(OpenCV REQUIRED)
+add_executable(out src/part1_sign_detection.cpp)
+target_link_libraries(out  PRIVATE ${OpenCV_LIBS})

@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.28.3)
+project(example LANGUAGES CXX)
+find_package(OpenCV REQUIRED)
+add_executable(part1_coin_extraction src/part1_coin_extraction.cpp)
+target_link_libraries(part1_coin_extraction PRIVATE ${OpenCV_LIBS})
+add_executable(part2_contour_area_example src/part2_contour_area_example.cpp)
+target_link_libraries(part2_contour_area_example PRIVATE ${OpenCV_LIBS})
