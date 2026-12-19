@@ -1,5 +1,7 @@
+#include <array>
 #include <opencv2/calib3d.hpp>
 #include <opencv2/core.hpp>
+#include <opencv2/core/cvdef.h>
 #include <opencv2/core/mat.hpp>
 #include <opencv2/core/matx.hpp>
 #include <opencv2/core/types.hpp>
@@ -54,12 +56,10 @@ color Color_check(const cv::Mat& img,
         shifted[0].push_back(p - roi.tl());
     }
 
-    // 生成轮廓内部的 mask
     cv::Mat mask = cv::Mat::zeros(roi.size(), CV_8UC1);
     cv::drawContours(mask, shifted, 0,
                      cv::Scalar(255), cv::FILLED);
 
-    // 只统计 mask 内的像素
     const cv::Scalar mean = cv::mean(img(roi), mask);
 
     const double b = mean[0];
@@ -113,7 +113,7 @@ color Color_check(const cv::Mat& img,
         std::vector<Lights> lights;
 
         for (auto i:contours) {
-            if (cv::contourArea(i) <= 500) {
+            if (cv::contourArea(i) <= 400) {
                 continue;
             }
 
@@ -156,8 +156,9 @@ color Color_check(const cv::Mat& img,
     }
 
 typedef struct{
-    cv::Point2f conners[4];
+    std::array<cv::Point2f, 4> conners;
     cv::Point2f center;
+    bool isArmor;
 } Armor;
 
 //判断两灯条间是否有第三根灯条
@@ -206,9 +207,33 @@ std::vector<LightsPair> MatchLights(std::vector<Lights> &lights,color target){
 }
 
 
+Armor IsArmor(std::vector<Lights> &lights,LightsPair &pair){
+    Armor armor;
+        if (MIN(lights[pair.one].length,lights[pair.two].length)/MAX(lights[pair.one].length, lights[pair.two].length) > 0.7) {
+            armor.isArmor = false;
+        }
+        if (lights[pair.one].angle > 35.0f || lights[pair.two].angle > 35.0f) {
+            armor.isArmor = false;
+        }
+        armor.center = (lights[pair.one].mid + lights[pair.two].mid)/2.0f;
+        armor.conners[0] = lights[pair.one].top;
+        armor.conners[1] = lights[pair.one].bottom;
+        armor.conners[2] = lights[pair.two].top;
+        armor.conners[3] = lights[pair.two].bottom;
+
+        cv::RotatedRect r = cv::minAreaRect(armor.conners);
+        std::vector<cv::Point2f> po = order(r);
+        armor.conners[0] = po[2];
+        armor.conners[1] = po[0];
+        armor.conners[2] = po[1];
+        armor.conners[3] = po[3];
+    
+        return armor;
+}
+
 int main(){
     cv::Mat img = cv::imread("imgs/red_tilted_left.png");
-
+    std::vector<Armor> armors;
     cv::Mat mask_ = img.clone();
     color target = BLUE;
     std::vector<Lights> lights;
@@ -227,13 +252,18 @@ int main(){
             if (pairs.size() == 0) {
                 continue;
             }
-                cv::circle(frame, lights[pairs[i].one].top, 3, cv::Scalar(255,0,255));
-                cv::circle(frame, lights[pairs[i].one].mid, 3, cv::Scalar(255,0,255));
-                cv::circle(frame, lights[pairs[i].one].bottom, 3, cv::Scalar(255,0,255));
-                cv::circle(frame, lights[pairs[i].two].top, 3, cv::Scalar(255,0,255));
-                cv::circle(frame, lights[pairs[i].two].mid, 3, cv::Scalar(255,0,255));
-                cv::circle(frame, lights[pairs[i].two].bottom, 3, cv::Scalar(255,0,255));
-                cv::circle(frame, (lights[pairs[i].one].mid + lights[pairs[i].two].mid)/2.0, 3, cv::Scalar(255,0,255));
+                Armor armor = IsArmor(lights, pairs[i]);
+                if (armor.isArmor  == false) {
+                    continue;
+                }
+                armors.push_back(armor);
+                cv::circle(frame, lights[pairs[i].one].top, 3, cv::Scalar(255,0,255),cv::FILLED);
+                cv::circle(frame, lights[pairs[i].one].mid, 3, cv::Scalar(255,0,255),cv::FILLED);
+                cv::circle(frame, lights[pairs[i].one].bottom, 3, cv::Scalar(255,0,255),cv::FILLED);
+                cv::circle(frame, lights[pairs[i].two].top, 3, cv::Scalar(255,0,255),cv::FILLED);
+                cv::circle(frame, lights[pairs[i].two].mid, 3, cv::Scalar(255,0,255),cv::FILLED);
+                cv::circle(frame, lights[pairs[i].two].bottom, 3, cv::Scalar(255,0,255),cv::FILLED);
+                cv::circle(frame, armor.center, 3, cv::Scalar(255,0,255),cv::FILLED);
                 cv::line(frame, lights[pairs[i].one].top, lights[pairs[i].two].top, cv::Scalar(0,0,255));
                 cv::line(frame, lights[pairs[i].one].bottom, lights[pairs[i].two].bottom, cv::Scalar(0,0,255));
                 cv::line(frame, lights[pairs[i].one].top, lights[pairs[i].one].bottom, cv::Scalar(0,0,255));
@@ -294,3 +324,16 @@ std::vector<cv::Point2f> order(cv::RotatedRect &r){
     }
     return ordered; 
 }
+
+                /*Armor armor;
+                if (lights[pairs[i].one].length/lights[pairs[i].two].length < 0.94) {
+                    armor.isArmor = false;
+                }
+                if (armor.isArmor == false) {
+                    continue;
+                }
+                armor.center = (lights[pairs[i].one].mid + lights[pairs[i].two].mid)/2.0f;
+                armor.conners[0] = lights[pairs[i].one].top;
+                armor.conners[1] = lights[pairs[i].one].bottom;
+                armor.conners[2] = lights[pairs[i].two].top;
+                armor.conners[3] = lights[pairs[i].two].bottom;*/
