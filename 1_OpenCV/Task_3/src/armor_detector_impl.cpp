@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-#include "armor_detector_impl.hpp"
+#include "../include/armor_detector_impl.hpp"
 
 // detector1.cpp 中带有调试用 main。编进动态库时把 main 改名，
 // 避免和目标程序或评测器的 main 冲突。

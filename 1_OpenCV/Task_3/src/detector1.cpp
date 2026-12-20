@@ -97,8 +97,8 @@ color Color_check(const cv::Mat &img, const std::vector<cv::Point> &contour) {
 // 确定灯条轮廓
 std::vector<std::vector<cv::Point>> Findlightcou(cv::Mat &img, cv::Mat &img_) {
   std::vector<std::vector<cv::Point>> contours;
-  cv::findContours(img, contours, cv::RETR_EXTERNAL,
-                   cv::CHAIN_APPROX_SIMPLE);
+  contours.reserve(128);
+  cv::findContours(img, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
   //    for (int i = 0; i < contours.size(); i++) {
   //        int area = cv::contourArea(contours[i]);
   //        std::cout << area << std::endl;
@@ -107,14 +107,16 @@ std::vector<std::vector<cv::Point>> Findlightcou(cv::Mat &img, cv::Mat &img_) {
 }
 
 // 角点排序
-std::vector<cv::Point2f> order(cv::RotatedRect &r);
+std::array<cv::Point2f, 4> order(cv::RotatedRect &r);
 
 // 确定灯条属性
-std::vector<Lights> Findlight(cv::Mat &img,std::vector<std::vector<cv::Point>> &contours) {
+std::vector<Lights> Findlight(cv::Mat &img,
+                              std::vector<std::vector<cv::Point>> &contours) {
   std::vector<Lights> lights;
+  lights.reserve(4);
 
   for (const auto &i : contours) {
-    if (cv::contourArea(i) <= 100) {
+    if (cv::contourArea(i) <= 50) {
       continue;
     }
 
@@ -125,7 +127,7 @@ std::vector<Lights> Findlight(cv::Mat &img,std::vector<std::vector<cv::Point>> &
     }
 
     cv::RotatedRect re = cv::minAreaRect(i);
-    std::vector<cv::Point2f> ordered_conner = order(re);
+    std::array<cv::Point2f, 4> ordered_conner = order(re);
     light.top = (ordered_conner[0] + ordered_conner[1]) * 0.5f;
     light.bottom = (ordered_conner[2] + ordered_conner[3]) * 0.5f;
     light.mid = re.center;
@@ -135,7 +137,7 @@ std::vector<Lights> Findlight(cv::Mat &img,std::vector<std::vector<cv::Point>> &
                              std::fabs(light.top.y - light.bottom.y)) *
                   180.0 / CV_PI;
     float l_w = light.length / light.width;
-    if (l_w > 1.5f && l_w <= 25.0f && light.angle < 35.0) {
+    if (l_w > 0.5f && l_w <= 25.0f && light.angle < 55.0) {
       light.islight = true;
     } else {
       light.islight = false;
@@ -161,7 +163,8 @@ typedef struct {
 
 // 判断两灯条间是否有第三根灯条
 bool Check_containlight(std::vector<Lights> &lights, int i, int j) {
-  std::vector<cv::Point2f> conners = {lights[i].top, lights[j].top,lights[i].bottom, lights[j].bottom};
+  std::vector<cv::Point2f> conners = {lights[i].top, lights[j].top,
+                                      lights[i].bottom, lights[j].bottom};
   for (int h = 0; h < lights.size(); h++) {
     if (h == i || h == j) {
       continue;
@@ -178,6 +181,7 @@ bool Check_containlight(std::vector<Lights> &lights, int i, int j) {
 
 std::vector<LightsPair> MatchLights(std::vector<Lights> &lights, color target) {
   std::vector<LightsPair> pairs;
+  pairs.reserve(4);
   for (int i = 0; i < lights.size(); i++) {
     if (lights[i].islight == false) {
       continue;
@@ -215,7 +219,7 @@ Armor IsArmor(std::vector<Lights> &lights, LightsPair &pair) {
     return armor;
   }
 
-  if (a.angle > 35.0f || b.angle > 35.0f) {
+  if (a.angle > 55.0f || b.angle > 55.0f) {
     return armor;
   }
 
@@ -233,10 +237,9 @@ Armor IsArmor(std::vector<Lights> &lights, LightsPair &pair) {
   }
 
   const float line_angle =
-      std::atan2(std::fabs(a.mid.y - b.mid.y),
-                 std::fabs(a.mid.x - b.mid.x)) *
+      std::atan2(std::fabs(a.mid.y - b.mid.y), std::fabs(a.mid.x - b.mid.x)) *
       180.0f / (float)CV_PI;
-  if (line_angle > 35.0f) {
+  if (line_angle > 55.0f) {
     return armor;
   }
 
@@ -248,7 +251,7 @@ Armor IsArmor(std::vector<Lights> &lights, LightsPair &pair) {
   armor.conners[3] = b.bottom;
 
   cv::RotatedRect r = cv::minAreaRect(armor.conners);
-  std::vector<cv::Point2f> po = order(r);
+  std::array<cv::Point2f, 4> po = order(r);
   armor.conners[0] = po[2];
   armor.conners[1] = po[0];
   armor.conners[2] = po[1];
@@ -265,6 +268,8 @@ int main() {
   cv::Mat gray, mask, dummy;
   cv::Mat preview, mask_preview;
   constexpr int kPreviewWidth = 480;
+  constexpr int kMaskDisplayInterval = 4;
+  int frame_index = 0;
 
   while (cap.read(frame)) {
     if (frame.empty()) {
@@ -284,30 +289,48 @@ int main() {
       if (armor.isArmor == false) {
         continue;
       }
-      cv::circle(frame, lights[pairs[i].one].top, 3, cv::Scalar(255, 0, 255),cv::FILLED);
-      cv::circle(frame, lights[pairs[i].one].mid, 3, cv::Scalar(255, 0, 255),cv::FILLED);
-      cv::circle(frame, lights[pairs[i].one].bottom, 3, cv::Scalar(255, 0, 255),cv::FILLED);
-      cv::circle(frame, lights[pairs[i].two].top, 3, cv::Scalar(255, 0, 255),cv::FILLED);
-      cv::circle(frame, lights[pairs[i].two].mid, 3, cv::Scalar(255, 0, 255),cv::FILLED);
-      cv::circle(frame, lights[pairs[i].two].bottom, 3, cv::Scalar(255, 0, 255),cv::FILLED);
+      cv::circle(frame, lights[pairs[i].one].top, 3, cv::Scalar(255, 0, 255),
+                 cv::FILLED);
+      cv::circle(frame, lights[pairs[i].one].mid, 3, cv::Scalar(255, 0, 255),
+                 cv::FILLED);
+      cv::circle(frame, lights[pairs[i].one].bottom, 3, cv::Scalar(255, 0, 255),
+                 cv::FILLED);
+      cv::circle(frame, lights[pairs[i].two].top, 3, cv::Scalar(255, 0, 255),
+                 cv::FILLED);
+      cv::circle(frame, lights[pairs[i].two].mid, 3, cv::Scalar(255, 0, 255),
+                 cv::FILLED);
+      cv::circle(frame, lights[pairs[i].two].bottom, 3, cv::Scalar(255, 0, 255),
+                 cv::FILLED);
       cv::circle(frame, armor.center, 3, cv::Scalar(255, 0, 255), cv::FILLED);
-      cv::line(frame, lights[pairs[i].one].top, lights[pairs[i].two].top,cv::Scalar(0, 0, 255));
-      cv::line(frame, lights[pairs[i].one].bottom, lights[pairs[i].two].bottom,cv::Scalar(0, 0, 255));
-      cv::line(frame, lights[pairs[i].one].top, lights[pairs[i].one].bottom,cv::Scalar(0, 0, 255));
-      cv::line(frame, lights[pairs[i].two].top, lights[pairs[i].two].bottom,cv::Scalar(0, 0, 255));
+      cv::line(frame, lights[pairs[i].one].top, lights[pairs[i].two].top,
+               cv::Scalar(0, 0, 255));
+      cv::line(frame, lights[pairs[i].one].bottom, lights[pairs[i].two].bottom,
+               cv::Scalar(0, 0, 255));
+      cv::line(frame, lights[pairs[i].one].top, lights[pairs[i].one].bottom,
+               cv::Scalar(0, 0, 255));
+      cv::line(frame, lights[pairs[i].two].top, lights[pairs[i].two].bottom,
+               cv::Scalar(0, 0, 255));
     } // 为当前一帧的画面中配对的灯条确定的装甲板画线
-    const double scale = std::min(1.0, double(kPreviewWidth) / double(frame.cols));
+    const double scale =
+        std::min(1.0, double(kPreviewWidth) / double(frame.cols));
     if (scale < 1.0) {
-    cv::resize(frame, preview, cv::Size(), scale, scale,cv::INTER_AREA);
-    cv::resize(mask, mask_preview, cv::Size(), scale,scale, cv::INTER_AREA);
-    } 
-    else {
+      cv::resize(frame, preview, cv::Size(), scale, scale, cv::INTER_AREA);
+    } else {
       preview = frame;
-      mask_preview = mask;
     }
 
-    cv::imshow("thre", mask_preview);
+    if (frame_index % kMaskDisplayInterval == 0) {
+      if (scale < 1.0) {
+        cv::resize(mask, mask_preview, cv::Size(), scale, scale,
+                   cv::INTER_AREA);
+      } else {
+        mask_preview = mask;
+      }
+      cv::imshow("thre", mask_preview);
+    }
+
     cv::imshow("jiao", preview);
+    ++frame_index;
     if (cv::waitKey(1) == 27) {
       break;
     }
@@ -315,8 +338,8 @@ int main() {
   return 0;
 }
 // 实现
-std::vector<cv::Point2f> order(cv::RotatedRect &r) {
-  std::vector<cv::Point2f> pte(4);
+std::array<cv::Point2f, 4> order(cv::RotatedRect &r) {
+  std::array<cv::Point2f, 4> pte;
   r.points(pte.data());
   cv::Point2f v1 = pte[1] - pte[0];
   cv::Point2f v2 = pte[2] - pte[1]; // 求相邻向量
@@ -338,7 +361,7 @@ std::vector<cv::Point2f> order(cv::RotatedRect &r) {
   if (shortside.x < 0)
     shortside = -shortside;
 
-  std::vector<cv::Point2f> ordered(4); // 左上，右上，左下，右下
+  std::array<cv::Point2f, 4> ordered; // 左上，右上，左下，右下
 
   for (auto i : pte) {
     cv::Point2f d = i - r.center;
