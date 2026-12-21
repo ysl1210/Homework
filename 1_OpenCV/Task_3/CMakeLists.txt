@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.28.3)
 
 project(example LANGUAGES CXX)
 
+# 默认使用 Release，保证评测器重新配置时也能获得优化后的运行速度。
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 find_package(OpenCV REQUIRED)
 
 # 带 main 的调试程序，直接使用 src/detector1.cpp
