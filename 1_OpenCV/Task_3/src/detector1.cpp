@@ -215,7 +215,7 @@ Armor IsArmor(std::vector<Lights> &lights, LightsPair &pair) {
 
   const float max_len = MAX(a.length, b.length);
   const float min_len = MIN(a.length, b.length);
-  if (max_len <= 0.0f || min_len / max_len <= 0.7f) {
+  if (max_len <= 0.0f || min_len / max_len <= 0.6f) {
     return armor;
   }
 
@@ -263,7 +263,7 @@ Armor IsArmor(std::vector<Lights> &lights, LightsPair &pair) {
 int main() {
   color target = BLUE;
   std::vector<Lights> lights;
-  cv::VideoCapture cap("videos/armor.avi");
+  cv::VideoCapture cap("videos/armor1.avi");
   cv::Mat frame;
   cv::Mat gray, mask, dummy;
   cv::Mat preview, mask_preview;
